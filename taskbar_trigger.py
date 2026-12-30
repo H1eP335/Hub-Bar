@@ -4,7 +4,7 @@ Compact glass trigger 158x40 in taskbar, hover/click/double-click, Alt-drag.
 import ctypes
 import math
 import time
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QRectF
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QPainterPath, QMouseEvent
 from PyQt6.QtWidgets import QWidget, QMenu, QApplication
 from ui_styles import get_theme
@@ -259,7 +259,7 @@ class TaskbarTrigger(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = self.rect()
         path = QPainterPath()
-        path.addRoundedRect(rect, 8, 8)
+        path.addRoundedRect(QRectF(rect), 8, 8)
         painter.setClipPath(path)
         card = QColor(theme["card"])
         card.setAlpha(235)
