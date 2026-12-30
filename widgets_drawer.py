@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QScrollArea, QLineEdit, QListWidget, QListWidgetItem, QProgressBar,
     QApplication, QCheckBox,
 )
-from ui_styles import get_theme, build_stylesheet, ALL_CARDS if False else get_theme
+from ui_styles import get_theme, build_stylesheet
 from config_manager import ALL_CARDS, CARD_TITLES
 
 
