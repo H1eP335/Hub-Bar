@@ -33,11 +33,11 @@ jobs:
       - name: Build with PyInstaller
         run: pyinstaller --noconfirm --onefile --windowed --paths . --hidden-import=ui_styles --hidden-import=config_manager --hidden-import=weather_service --hidden-import=taskbar_trigger --hidden-import=widgets_drawer --hidden-import=full_window --icon=icon.ico --name "HubBar" main.py
 
-      - name: Create or update release v1.0.2
+      - name: Create or update release v1.0.3
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: Hub-Bar v1.0.2
+          tag_name: v1.0.3
+          name: Hub-Bar v1.0.3
           files: dist/HubBar.exe
           generate_release_notes: true
         env:
