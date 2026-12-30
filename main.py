@@ -3,7 +3,7 @@ Entry point, coordinator, tray, Alt+W hotkey, fullscreen detector.
 """
 import ctypes
 import sys
-from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal, QAbstractNativeEventFilter
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap, QBrush, QPen, QAction
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from config_manager import ConfigManager
@@ -46,14 +46,30 @@ def create_tray_pixmap():
     return pixmap
 
 
-class HotkeyFilter(QObject):
+class _HotkeyEmitter(QObject):
     hotkey_pressed = pyqtSignal()
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._registered = False
 
-    def register(self, hwnd):
+class _WinMSG(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p),
+        ("message", ctypes.c_uint),
+        ("wParam", ctypes.c_size_t),
+        ("lParam", ctypes.c_ssize_t),
+        ("time", ctypes.c_uint),
+        ("pt_x", ctypes.c_long),
+        ("pt_y", ctypes.c_long),
+    ]
+
+
+class HotkeyFilter(QAbstractNativeEventFilter):
+    def __init__(self, parent=None):
+        super().__init__()
+        self._registered = False
+        self._emitter = _HotkeyEmitter(parent)
+        self.hotkey_pressed = self._emitter.hotkey_pressed
+
+    def register(self, hwnd=0):
         if _user32 is None:
             return False
         try:
@@ -62,6 +78,7 @@ class HotkeyFilter(QObject):
             return self._registered
         except Exception as exc:
             print(f"RegisterHotKey error: {exc}")
+            self._registered = False
             return False
 
     def unregister(self):
@@ -73,21 +90,12 @@ class HotkeyFilter(QObject):
             print(f"UnregisterHotKey error: {exc}")
         self._registered = False
 
-    def eventFilter(self, watched, event):
-        try:
-            msg_type = event.type()
-            if msg_type == 0:
-                return False
-        except Exception:
-            return False
-        return False
-
     def nativeEventFilter(self, event_type, message):
         if _user32 is None:
             return False, 0
         try:
-            msg = ctypes.cast(message, ctypes.POINTER(ctypes.c_int)).contents.value
-            if msg == WM_HOTKEY:
+            msg = ctypes.cast(int(message), ctypes.POINTER(_WinMSG)).contents
+            if msg.message == WM_HOTKEY:
                 self.hotkey_pressed.emit()
                 return True, 0
         except Exception as exc:
@@ -124,10 +132,14 @@ class HubBarCoordinator(QObject):
         self.full_window.timer_changed.connect(self._on_timer_changed)
         self.full_window.theme_changed.connect(self._on_theme_changed)
         self._setup_tray()
-        self.hotkey_filter = HotkeyFilter(self)
-        self.hotkey_filter.hotkey_pressed.connect(self.toggle_widgets)
-        self.app.installNativeEventFilter(self.hotkey_filter)
-        self._register_hotkey()
+        self.hotkey_filter = None
+        try:
+            self.hotkey_filter = HotkeyFilter(self)
+            self.hotkey_filter.hotkey_pressed.connect(self.toggle_widgets)
+            self.app.installNativeEventFilter(self.hotkey_filter)
+            self._register_hotkey()
+        except Exception as exc:
+            print(f"Hotkey setup error: {exc}")
         self._fullscreen_timer = QTimer(self)
         self._fullscreen_timer.setInterval(500)
         self._fullscreen_timer.timeout.connect(self._check_fullscreen)
@@ -139,8 +151,14 @@ class HubBarCoordinator(QObject):
             self._on_weather_updated(cached)
 
     def _register_hotkey(self):
-        hwnd = int(self.app.activeWindow().winId()) if self.app.activeWindow() else 0
-        self.hotkey_filter.register(hwnd)
+        try:
+            if self.hotkey_filter is None:
+                return False
+            hwnd = int(self.app.activeWindow().winId()) if self.app.activeWindow() else 0
+            return self.hotkey_filter.register(hwnd)
+        except Exception as exc:
+            print(f"Hotkey registration error: {exc}")
+            return False
 
     def _setup_tray(self):
         self.tray = QSystemTrayIcon(self)
@@ -217,7 +235,12 @@ class HubBarCoordinator(QObject):
         self.tray.showMessage("Hub-Bar", "Hub-Bar свёрнут в трей", QSystemTrayIcon.MessageIcon.Information, 2500)
 
     def exit_app(self):
-        self.hotkey_filter.unregister()
+        try:
+            if self.hotkey_filter is not None:
+                self.hotkey_filter.unregister()
+                self.app.removeNativeEventFilter(self.hotkey_filter)
+        except Exception as exc:
+            print(f"Hotkey cleanup error: {exc}")
         self.weather_service.stop()
         self.tray.hide()
         self.app.quit()
