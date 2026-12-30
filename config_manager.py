@@ -92,6 +92,14 @@ class ConfigManager:
         self.data[key] = value
         self.save()
 
+    def __getattr__(self, name):
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+        data = self.__dict__.get("data")
+        if isinstance(data, dict) and name in data:
+            return data[name]
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+
     def reset_to_defaults(self):
         self.data = self._defaults()
         self.save()
@@ -135,6 +143,22 @@ class ConfigManager:
     @enable_playground.setter
     def enable_playground(self, value):
         self.set("enable_playground", bool(value))
+
+    @property
+    def cat_color(self):
+        return self.get("cat_color", "cyber_black")
+
+    @cat_color.setter
+    def cat_color(self, value):
+        self.set("cat_color", str(value))
+
+    @property
+    def cat_accessory(self):
+        return self.get("cat_accessory", "none")
+
+    @cat_accessory.setter
+    def cat_accessory(self, value):
+        self.set("cat_accessory", str(value))
 
     def is_card_enabled(self, card_name, mode="widgets"):
         if mode == "full":
